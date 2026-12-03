@@ -348,7 +348,7 @@
                 </div>
                 <div class="content-status-badge flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-wider px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-500">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Active - Version 5.1.0
+                  Active - Version 5.1.1
                 </div>
               </div>
 
@@ -372,8 +372,8 @@
                     <span class="font-mono text-[10px] uppercase tracking-widest text-[#F5F5F3]/80">Acquire Mod Package</span>
                     <p class="text-[10px] text-[#F5F5F3]/50 leading-relaxed font-sans font-light">Search for <span class="font-mono text-[#F5F5F3]/90 bg-[#F5F5F3]/5 px-1 py-0.5 rounded border border-[#F5F5F3]/10">meowijuana.lol-plvsmvwvre</span> directly inside your mod manager or click below (mod file currently updating for the latest game build).</p>
                     <div class="flex items-center gap-2 mt-1">
-                      <button id="atlyss-dl-btn" onclick="window.open('https://8ktv.github.io/Assets/plvsmvwvre/Atlyss/meowijuana.lol-plvsmvwvre-5.1.0.zip', '_blank')" class="inline-flex items-center gap-2 font-mono text-[9px] tracking-widest uppercase px-3 py-2 rounded bg-[#F5F5F3] text-black font-semibold hover:bg-[#F5F5F3]/90 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer animate-pulse">
-                                              Download meowijuana.lol-plvsmvwvre-5.1.0.zip
+                      <button id="atlyss-dl-btn" onclick="window.open('https://8ktv.github.io/Assets/plvsmvwvre/Atlyss/meowijuana.lol-plvsmvwvre-5.1.1.zip', '_blank')" class="inline-flex items-center gap-2 font-mono text-[9px] tracking-widest uppercase px-3 py-2 rounded bg-[#F5F5F3] text-black font-semibold hover:bg-[#F5F5F3]/90 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer animate-pulse">
+                                                                    Download meowijuana.lol-plvsmvwvre-5.1.1.zip
                       </button>
                     </div>
                   </div>
@@ -620,8 +620,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/hollyntt/PLWVRE-Roblo
         };
 
         const games = {
-            'atlyss': { btn: 'game-btn-atlyss', content: 'content-atlyss', dlBtn: 'atlyss-dl-btn', base: 'https://8ktv.github.io/Assets/plvsmvwvre/Atlyss/meowijuana.lol-plvsmvwvre-{{version}}.zip', start: '5.1.0' },
-            'sbg': { btn: 'game-btn-sbg', content: 'content-sbg', dlBtn: 'sbg-dl-btn', base: 'https://8ktv.github.io/Assets/plvsmvwvre/SBG/meowijuana.lol-plvsmvwvreSBG-{{version}}.zip', start: '1.1.0' }
+            'atlyss': { btn: 'game-btn-atlyss', content: 'content-atlyss', dlBtn: 'atlyss-dl-btn', base: 'https://8ktv.github.io/Assets/plvsmvwvre/Atlyss/meowijuana.lol-plvsmvwvre-{{version}}.zip', dir: 'Assets/plvsmvwvre/Atlyss', start: '5.1.1' },
+                        'sbg': { btn: 'game-btn-sbg', content: 'content-sbg', dlBtn: 'sbg-dl-btn', base: 'https://8ktv.github.io/Assets/plvsmvwvre/SBG/meowijuana.lol-plvsmvwvreSBG-{{version}}.zip', dir: 'Assets/plvsmvwvre/SBG', start: '1.1.4' }
         };
 
         async function updateGameStatus() {
@@ -643,22 +643,45 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/hollyntt/PLWVRE-Roblo
 
                 updateBadge(btnBadge, contentBadge, `Updating...`, 'amber');
 
-                // Exhaustive Search - Find highest version starting from start
-                let [major, minor, patch] = info.start.split('.').map(Number);
+                // Primary: auto-detect the newest zip by listing the real repo directory
+                // via the GitHub Contents API. This follows every new upload automatically,
+                // so the page never points at a stale/deleted version again.
                 let latestVersion = null;
+                if (info.dir) {
+                    try {
+                        const api = `https://api.github.com/repos/8ktv/8ktv.github.io/contents/${info.dir}`;
+                        const res = await fetch(api);
+                        if (res.ok) {
+                            const files = await res.json();
+                            const versions = [];
+                            for (const f of Array.isArray(files) ? files : []) {
+                                const m = f.name && f.name.match(/-(\d+\.\d+\.\d+)\.zip$/i);
+                                if (m) versions.push(m[1]);
+                            }
+                            if (versions.length) {
+                                versions.sort((a, b) => a.split('.').map(Number).reduce((sum, n, i) => sum + (Number(a.split('.')[i]) - Number(b.split('.')[i])) * [10000, 100, 1][i], 0) || 0);
+                                latestVersion = versions[versions.length - 1];
+                            }
+                        }
+                    } catch (e) { /* fall through to HEAD search */ }
+                }
 
-                for (let M = major; M <= major + 1; M++) {
-                    for (let m = (M === major ? minor : 0); m <= (M === major ? minor + 5 : 5); m++) {
-                        for (let p = (M === major && m === minor ? patch : 0); p <= (M === major && m === minor ? patch + 20 : 20); p++) {
-                            let nextVersion = `${M}.${m}.${p}`;
-                            let url = info.base.replace('{{version}}', nextVersion);
-                            if (await checkUrl(url)) {
-                                latestVersion = nextVersion;
+                // Fallback: exhaustive HEAD search when the API list is unavailable
+                if (!latestVersion) {
+                    let [major, minor, patch] = info.start.split('.').map(Number);
+                    for (let M = major; M <= major + 2; M++) {
+                        for (let m = (M === major ? minor : 0); m <= (M === major ? minor + 5 : 5); m++) {
+                            for (let p = (M === major && m === minor ? patch : 0); p <= (M === major && m === minor ? patch + 20 : 20); p++) {
+                                let nextVersion = `${M}.${m}.${p}`;
+                                let url = info.base.replace('{{version}}', nextVersion);
+                                if (await checkUrl(url)) {
+                                    latestVersion = nextVersion;
+                                }
                             }
                         }
                     }
                 }
-                
+
                 if (!latestVersion) {
                     updateBadge(btnBadge, contentBadge, `Down`, 'red');
                     continue;
